@@ -1,24 +1,42 @@
+import requests
 import pandas as pd
-import numpy as np
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import RandomForestClassifier
 import joblib
 
-# 1. Generate fake weather data for speed
-np.random.seed(42)
-data = pd.DataFrame({
-    'humidity': np.random.uniform(30, 90, 100),
-    'wind_speed': np.random.uniform(0, 30, 100),
-    'pressure': np.random.uniform(1000, 1025, 100),
-    'temperature': np.random.uniform(10, 35, 100) # What we want to predict
-})
+print("Fetching data from REST Countries Archive...")
+# Pointing to a static backup of the v3.1 dataset
+url = "https://gist.githubusercontent.com/ejirocodes/f682b045d23a42f14e232d72ba4ac5e3/raw"
+response = requests.get(url)
 
-X = data[['humidity', 'wind_speed', 'pressure']]
-y = data['temperature']
+if response.status_code != 200:
+    print(f"Error! Status Code: {response.status_code}")
+else:
+    data = response.json()
+    
+    parsed_data = []
+    for country in data:
+        if isinstance(country, dict):
+            region = country.get("region", "Unknown")
+            population = country.get("population", 0)
+            area = country.get("area", 0)
+            num_languages = len(country.get("languages", {}))
+            
+            if region != "Unknown" and population > 0 and area > 0:
+                parsed_data.append({
+                    "region": region,
+                    "population": population,
+                    "area": area,
+                    "num_languages": num_languages
+                })
 
-# 2. Train a simple Random Forest model
-model = RandomForestRegressor()
-model.fit(X, y)
+    df = pd.DataFrame(parsed_data)
+    print(f"Data processed! Training model on {len(df)} countries...")
 
-# 3. Save the model so Streamlit can use it
-joblib.dump(model, 'weather_model.pkl')
-print("Model trained and saved as weather_model.pkl!")
+    X = df[['population', 'area', 'num_languages']]
+    y = df['region']
+
+    model = RandomForestClassifier(n_estimators=100, random_state=42)
+    model.fit(X, y)
+
+    joblib.dump(model, "country_classifier.pkl")
+    print("Success! Model saved as country_classifier.pkl")
